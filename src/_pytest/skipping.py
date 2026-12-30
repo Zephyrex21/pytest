@@ -187,6 +187,11 @@ def _looks_like_condition(reason: object) -> bool:
 def evaluate_skip_marks(item: Item) -> Skip | None:
     """Evaluate skip and skipif marks on item, returning Skip if triggered."""
     for mark in item.iter_markers(name="skipif"):
+        for keyword in mark.kwargs:
+            if keyword not in ("condition", "reason"):
+                raise TypeError(
+                    f"pytest.mark.skipif got an unexpected keyword argument {keyword!r}"
+                )
         if "condition" not in mark.kwargs:
             conditions = mark.args
         else:

@@ -62,7 +62,7 @@ class TestEvaluation:
         item = pytester.getitem(
             """
             import pytest
-            @pytest.mark.skipif("hasattr(os, 'sep')", attr=2, reason="hello world")
+            @pytest.mark.skipif("hasattr(os, 'sep')", reason="hello world")
             def test_func():
                 pass
         """
@@ -70,6 +70,19 @@ class TestEvaluation:
         skipped = evaluate_skip_marks(item)
         assert skipped
         assert skipped.reason == "hello world"
+
+    @pytest.mark.parametrize("condition", [True, False])
+    def test_skipif_rejects_unknown_keyword(self, pytester, condition):
+        item = pytester.getitem(
+            f"""
+            import pytest
+            @pytest.mark.skipif({condition}, strict=True, reason="example")
+            def test_func():
+                pass
+            """
+        )
+        with pytest.raises(TypeError, match="unexpected keyword argument.*strict"):
+            evaluate_skip_marks(item)
 
     def test_marked_one_arg_twice(self, pytester: Pytester) -> None:
         lines = [
