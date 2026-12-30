@@ -335,6 +335,51 @@ class TestConfigTmpPath:
             assert len(test_dir) == 1
             assert test_dir[0].name == "test_20"
 
+    def test_policy_failed_retains_setup_and_teardown_errors(
+        self, pytester: Pytester
+    ) -> None:
+        pytester.makeini("[pytest]\ntmp_path_retention_policy = failed")
+        pytester.makepyfile(
+            """
+            import pytest
+
+            @pytest.fixture
+            def setup_error(tmp_path):
+                raise RuntimeError("setup")
+
+            @pytest.fixture
+            def teardown_error(tmp_path):
+                yield
+                raise RuntimeError("teardown")
+
+            @pytest.fixture
+            def setup_skip(tmp_path):
+                pytest.skip()
+
+            def test_setup_error(setup_error):
+                pass
+
+            def test_teardown_error(teardown_error):
+                pass
+
+            def test_call_failure(tmp_path):
+                assert False
+
+            def test_pass(tmp_path):
+                pass
+
+            def test_setup_skip(setup_skip):
+                pass
+            """
+        )
+        pytester.inline_run().assertoutcome(passed=2, failed=3, skipped=1)
+        remaining = {p.name for p in pytester._test_tmproot.glob("*/pytest-0/test_*0")}
+        assert remaining == {
+            "test_setup_error0",
+            "test_teardown_error0",
+            "test_call_failure0",
+        }
+
     def test_policy_failed_removes_basedir_when_all_passed(
         self, pytester: Pytester
     ) -> None:

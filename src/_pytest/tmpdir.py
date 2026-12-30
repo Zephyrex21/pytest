@@ -39,7 +39,7 @@ from _pytest.reports import TestReport
 from _pytest.stash import StashKey
 
 
-tmppath_result_key = StashKey[dict[str, bool]]()
+tmppath_retention_key = StashKey[tuple[Path, bool]]()
 RetentionType = Literal["all", "failed", "none"]
 
 
@@ -347,7 +347,7 @@ def _mk_tmp(request: FixtureRequest, factory: TempPathFactory) -> Path:
 @fixture
 def tmp_path(
     request: FixtureRequest, tmp_path_factory: TempPathFactory
-) -> Generator[Path]:
+) -> Path:
     """Return a temporary directory (as :class:`pathlib.Path` object)
     which is unique to each test function invocation.
     The temporary directory is created as a subdirectory
@@ -355,18 +355,9 @@ def tmp_path(
     as discussed in :ref:`temporary directory location and retention`.
     """
     path = _mk_tmp(request, tmp_path_factory)
-    yield path
-
-    # Remove the tmpdir if the policy is "failed" and the test passed.
-    policy = tmp_path_factory._retention_policy
-    result_dict = request.node.stash[tmppath_result_key]
-
-    if policy == "failed" and result_dict.get("call", True):
-        # We do a "best effort" to remove files, but it might not be possible due to some leaked resource,
-        # permissions, etc, in which case we ignore it.
-        rm_rf(path, ignore_errors=True)
-
-    del request.node.stash[tmppath_result_key]
+    if tmp_path_factory._retention_policy == "failed":
+        request.node.stash[tmppath_retention_key] = (path, False)
+    return path
 
 
 def pytest_sessionfinish(session, exitstatus: int | ExitCode):
@@ -402,7 +393,15 @@ def pytest_runtest_makereport(
     item: Item, call
 ) -> Generator[None, TestReport, TestReport]:
     rep = yield
-    assert rep.when is not None
-    empty: dict[str, bool] = {}
-    item.stash.setdefault(tmppath_result_key, empty)[rep.when] = rep.passed
+    retention = item.stash.get(tmppath_retention_key, None)
+    if retention is not None:
+        path, keep = retention
+        keep = keep or rep.failed or (rep.when == "call" and not rep.passed)
+        if rep.when == "teardown":
+            if not keep:
+                # Best effort: leaked resources or permissions may prevent removal.
+                rm_rf(path, ignore_errors=True)
+            del item.stash[tmppath_retention_key]
+        else:
+            item.stash[tmppath_retention_key] = (path, keep)
     return rep
