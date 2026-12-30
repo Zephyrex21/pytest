@@ -451,6 +451,9 @@ class OptionGroup:
             Same attributes as the argparse library's :meth:`add_argument()
             <argparse.ArgumentParser.add_argument>` function accepts.
         """
+        if not opts or any(not opt.startswith("-") for opt in opts):
+            raise ValueError("option names must begin with '-': " + repr(opts))
+
         conflict = set(opts).intersection(
             name for opt in self.options for name in opt.names()
         )

@@ -122,6 +122,11 @@ class TestParser:
         group._addoption("-x", action="store_true")
         assert len(group.options) == 1
 
+    @pytest.mark.parametrize("name", ["shuffle", ""])
+    def test_parser_rejects_positional_option(self, parser, name):
+        with pytest.raises(ValueError, match="option names must begin with"):
+            parser.addoption(name)
+
     def test_parser_addoption(self, parser: parseopt.Parser) -> None:
         group = parser.getgroup("custom options")
         assert len(group.options) == 0
