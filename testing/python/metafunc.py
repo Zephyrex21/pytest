@@ -1374,6 +1374,53 @@ class TestMetafunc:
 
 
 class TestMetafuncFunctional:
+    @pytest.mark.parametrize("add_marker", [True, False])
+    def test_dynamic_usefixtures_indirect(
+        self, pytester: Pytester, add_marker: bool
+    ) -> None:
+        pytester.makepyfile(
+            f"""
+            import pytest
+
+            seen = []
+
+            @pytest.fixture
+            def dependency():
+                return "dependency"
+
+            @pytest.fixture(scope="module")
+            def selected(request):
+                seen.append(request.param)
+
+            @pytest.fixture
+            def another(dependency):
+                assert dependency == "dependency"
+                seen.append("another")
+
+            def pytest_generate_tests(metafunc):
+                if metafunc.function.__name__ == "test_selected":
+                    metafunc.parametrize("value", [1, 2])
+                    if {add_marker!r}:
+                        metafunc.definition.add_marker(pytest.mark.usefixtures("selected", "another"))
+                    else:
+                        metafunc.definition.own_markers.append(
+                            pytest.mark.usefixtures("selected", "another").mark
+                        )
+                    metafunc.parametrize("selected", ["first", "second"], indirect=True)
+
+            def test_selected(value):
+                assert value in (1, 2)
+                assert seen[-1] == "another"
+
+            def test_unselected():
+                assert seen.count("first") == 1
+                assert seen.count("second") == 1
+                assert seen.count("another") == 4
+            """
+        )
+        result = pytester.runpytest()
+        result.assert_outcomes(passed=5)
+
     def test_attributes(self, pytester: Pytester) -> None:
         p = pytester.makepyfile(
             """

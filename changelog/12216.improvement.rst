@@ -1,0 +1,2 @@
+Allow indirect parametrization of fixtures added through a `usefixtures` marker
+during :hook:`pytest_generate_tests`, including their fixture dependencies.
