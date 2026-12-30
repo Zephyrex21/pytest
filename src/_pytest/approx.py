@@ -351,7 +351,7 @@ class ApproxMapping(Approx[Mapping[Any, Any]]):
                                     / approx_value.expected
                                 ),
                             )
-                    except ZeroDivisionError:
+                    except (TypeError, ZeroDivisionError):
                         pass
                 different_ids.append(approx_key)
 

@@ -812,6 +812,24 @@ class TestApprox:
         assert {"a": 1.0, "b": 1} != pytest.approx({"a": 1.0, "b": None})
         assert {"a": 1.0, "b": True} != pytest.approx({"a": 1.0, "b": False}, abs=2)
 
+    @pytest.mark.parametrize(
+        "actual, expected",
+        [
+            ({"item": "actual"}, {"item": "expected"}),
+            ({"item": "actual", "number": 2}, {"item": "expected", "number": 1}),
+        ],
+    )
+    def test_dict_nonnumeric_mismatch(self, actual, expected):
+        with pytest.raises(AssertionError) as excinfo:
+            assert actual == pytest.approx(expected)
+
+        message = str(excinfo.value)
+        assert "representation of details failed" not in message
+        assert "Mismatched elements:" in message
+        assert "item" in message
+        assert "actual" in message
+        assert "expected" in message
+
     def test_dict_vs_other(self):
         assert 1 != approx({"a": 0})
 
