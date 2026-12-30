@@ -1349,6 +1349,26 @@ class TestLiterals:
         reprec = pytester.inline_run()
         reprec.assertoutcome(passed=0, failed=1)
 
+    @pytest.mark.parametrize(
+        "want, got, matches",
+        [
+            ("start 1.2 ... end 3.14", "start 1.21 99.0 end 3.14159", True),
+            ("... end 3.14", "hidden 99.0 end 3.14159", True),
+            ("start 1.2 ...", "start 1.21 hidden 99.0", True),
+            ("... value 2.0 ...", "value 9.0 then value 2.01 then 3.0", True),
+            ("start 1.2 ... end 3.14", "start 1.21 99.0 end 3.25", False),
+            ("start 1.2 ...", "wrong start 1.21 hidden 99.0", False),
+            ("... end 3.14", "hidden 99.0 end 3.14159 trailing", False),
+        ],
+    )
+    def test_number_and_ellipsis(self, want, got, matches):
+        import doctest
+        from _pytest.doctest import _get_number_flag
+
+        checker = _get_checker()
+        flags = doctest.ELLIPSIS | _get_number_flag()
+        assert checker.check_output(want, got, flags) is matches
+
     def test_number_and_allow_unicode(self, pytester: Pytester):
         pytester.maketxtfile(
             test_doc="""

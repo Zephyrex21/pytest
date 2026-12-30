@@ -680,9 +680,52 @@ def _init_checker_class() -> type[doctest.OutputChecker]:
                 got = remove_prefixes(self._bytes_literal_re, got)
 
             if allow_number:
+                if optionflags & doctest.ELLIPSIS and "..." in want:
+                    if optionflags & doctest.NORMALIZE_WHITESPACE:
+                        want = " ".join(want.split())
+                        got = " ".join(got.split())
+                    if self._match_number_ellipsis(want, got):
+                        return True
                 got = self._remove_unwanted_precision(want, got)
 
             return super().check_output(want, got, optionflags)
+
+        def _match_number_ellipsis(self, want: str, got: str) -> bool:
+            # Each literal segment must match in order. Numbers inside text
+            # swallowed by an ellipsis must not affect precision comparisons.
+            segments = want.split("...")
+            number_pattern = re.sub(
+                r"\(\?P<[^>]+>", "(?:", self._number_re.pattern
+            )
+            position = 0
+            for index, segment in enumerate(segments):
+                if not segment:
+                    continue
+                pieces = []
+                end = 0
+                for number in self._number_re.finditer(segment):
+                    pieces.append(re.escape(segment[end : number.start()]))
+                    pieces.append(number_pattern)
+                    end = number.end()
+                pieces.append(re.escape(segment[end:]))
+                pattern = "".join(pieces)
+                if index == 0:
+                    pattern = r"\A" + pattern
+                if index == len(segments) - 1:
+                    pattern += r"\Z"
+                regex = re.compile(pattern, re.VERBOSE)
+                while match := regex.search(got, position):
+                    if (
+                        self._remove_unwanted_precision(segment, match.group())
+                        == segment
+                    ):
+                        position = match.end()
+                        break
+                    # An earlier occurrence might have the wrong numeric value.
+                    position = match.start() + 1
+                else:
+                    return False
+            return True
 
         def _remove_unwanted_precision(self, want: str, got: str) -> str:
             wants = list(self._number_re.finditer(want))
