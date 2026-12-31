@@ -502,6 +502,7 @@ class PyCollector(PyobjMixin, nodes.Collector, abc.ABC):
         if cls is not None and hasattr(cls, "pytest_generate_tests"):
             methods.append(cls().pytest_generate_tests)
         self.ihook.pytest_generate_tests.call_extra(methods, dict(metafunc=metafunc))
+        fixtureinfo = definition._fixtureinfo
 
         if not metafunc._calls:
             yield Function.from_parent(self, name=name, fixtureinfo=fixtureinfo)
@@ -1513,6 +1514,9 @@ class Metafunc:
                 pytrace=False,
             )
 
+        if any(argname not in self.fixturenames for argname in argnames):
+            self._expand_dynamic_usefixtures(argnames)
+
         if scope is not None:
             scope_ = Scope.from_user(
                 scope, descr=f"parametrize() call in {self.function.__name__}"
@@ -1675,6 +1679,39 @@ class Metafunc:
             )
 
         return list(itertools.islice(ids, num_ids))
+
+    def _expand_dynamic_usefixtures(self, argnames: Sequence[str]) -> None:
+        """Include newly marked fixtures when parametrizing one of them."""
+        fixtureinfo = self.definition._fixtureinfo
+        added = tuple(
+            name
+            for mark in self.definition.iter_markers("usefixtures")
+            for name in mark.args
+            if name not in fixtureinfo.initialnames
+        )
+        if not any(name in added for name in argnames):
+            return
+
+        initialnames = fixtures.deduplicate_names(fixtureinfo.initialnames, added)
+        direct_args = {
+            name for name, kind in self._params_directness.items() if kind == "direct"
+        }
+        ignore_args = direct_args | fixtures._get_direct_parametrize_args(
+            self.definition
+        )
+        closure, fixturedefs = self.definition.session._fixturemanager.getfixtureclosure(
+            parentnode=self.definition,
+            initialnames=initialnames,
+            ignore_args=ignore_args,
+        )
+        # Preserve synthetic fixture definitions installed by earlier parametrizations.
+        fixturedefs.update((name, self._arg2fixturedefs[name]) for name in direct_args)
+        self.fixturenames[:] = closure
+        self._arg2fixturedefs.clear()
+        self._arg2fixturedefs.update(fixturedefs)
+        self.definition._fixtureinfo = dataclasses.replace(
+            fixtureinfo, initialnames=initialnames
+        )
 
     def _validate_if_using_arg_names(
         self,
